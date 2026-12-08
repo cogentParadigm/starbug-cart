@@ -44,9 +44,9 @@ class ProductsRepository {
       foreach ($options as $option) {
         $line["options"][$option["slug"]] = $option["value"];
       }
-      $line["total"] = $line["price"] * $line["qty"];
+      $line["total"] = $line["total"] ?? $line["price"] * $line["qty"];
       $line["total_formatted"] = $this->price->format($line["total"]);
-      $line["price_formatted"] = $this->price->format($line["price"]);
+      $line["price_formatted"] = $line["price"] === null ? null : $this->price->format($line["price"]);
       $line["photos"] = empty($line["photos"]) ? [] : explode(",", $line["photos"]);
       foreach ($line["photos"] as $idx => $photo) {
         $line["photos"][$idx] = (string) $this->images->thumb($photo, ["w" => 200, "h" => 200]);

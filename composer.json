@@ -22,7 +22,7 @@
     "starbug/display": "^0.9",
     "starbug/files": "^0.9",
     "starbug/intl": "^0.9",
-    "starbug/orders": "^0.9",
+    "starbug/orders": "^0.9.2",
     "starbug/price-formatter": "^0.9.1",
     "starbug/products": "^0.9",
     "starbug/routing": "^1.0",
