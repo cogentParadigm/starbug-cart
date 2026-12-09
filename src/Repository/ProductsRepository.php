@@ -1,11 +1,13 @@
 <?php
 namespace Starbug\Cart\Repository;
 
+use DomainException;
 use Starbug\Cart\Cart;
 use Starbug\Files\ImagesInterface;
 use Starbug\Db\DatabaseInterface;
 use Starbug\Db\Query\EntityInterface;
 use Starbug\Price\FormatterInterface;
+use Starbug\Products\Pricing\Calculator;
 
 class ProductsRepository {
   public function __construct(
@@ -13,7 +15,8 @@ class ProductsRepository {
     protected EntityInterface $entity,
     protected DatabaseInterface $db,
     protected FormatterInterface $price,
-    protected ImagesInterface $images
+    protected ImagesInterface $images,
+    protected Calculator $calculator
   ) {
   }
   public function getProducts($conditions = []) {
@@ -66,11 +69,41 @@ class ProductsRepository {
     if (empty($input["qty"])) {
       $input["qty"] = 1;
     }
+
+    $options = $input["options"] ?? [];
+    $optionIds = [];
+    if ($options !== []) {
+      $definitions = $this->db->query("product_options")
+        ->select(["id", "slug"], "product_options")
+        ->condition("product_types_id", $product["type"])
+        ->condition("slug", array_keys($options))->all();
+      $optionIds = array_column($definitions, "id", "slug");
+      if (array_diff_key($options, $optionIds)) {
+        $this->db->error("Invalid product options.", "global", "products");
+        return [];
+      }
+    }
+
+    $product["options"] = $options;
+    try {
+      $amounts = $this->calculator->calculate($product, (int) $input["qty"]);
+    } catch (DomainException $error) {
+      $this->db->error($error->getMessage(), "global", "products");
+      return [];
+    }
+
     foreach ($lines as $line) {
-      if (empty($line["options"]) && empty($input["options"])) {
-        // Product is in cart without options and is being added without options.
-        $this->entity->store("product_lines", ["id" => $line["id"], "qty" => $line["qty"] + $input["qty"]]);
-        return $line;
+      if ($amounts["price"] !== null && $line["price"] !== null && empty($line["options"]) && $options === []) {
+        $quantity = $line["qty"] + $input["qty"];
+        try {
+          $merged = $this->calculator->calculate($product, (int) $quantity);
+        } catch (DomainException $error) {
+          continue;
+        }
+        if ($merged["price"] === (int) $line["price"] && $merged["total"] === null) {
+          $this->entity->store("product_lines", ["id" => $line["id"], "qty" => $quantity]);
+          return $line;
+        }
       }
     }
     $line = [
@@ -78,14 +111,15 @@ class ProductsRepository {
       "type" => "product_lines",
       "product" => $product["id"],
       "description" => $product["name"],
-      "price" => $product["price"],
+      "price" => $amounts["price"] ?? "NULL",
+      "total" => $amounts["total"] ?? "NULL",
       "qty" => $input["qty"]
     ];
     $this->entity->store("product_lines", $line);
     $line['id'] = $this->db->getInsertId("product_lines");
-    if (!empty($input["options"])) {
-      foreach ($input["options"] as $option => $value) {
-        $conditions = ["product_lines_id" => $line["id"], "options_id" => $option];
+    if ($options !== []) {
+      foreach ($options as $slug => $value) {
+        $conditions = ["product_lines_id" => $line["id"], "options_id" => $optionIds[$slug]];
         $exists = $this->db->query("product_lines_options")->conditions($conditions)->one();
         if ($exists) {
           $this->db->store("product_lines_options", ["id" => $exists["id"], "value" => $value]);
