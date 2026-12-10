@@ -41,11 +41,9 @@ class ProductsRepository {
     $lines->addSelection($photos->getQuery(), "photos");
     $lines = $lines->all();
     foreach ($lines as &$line) {
-      $options = $this->db->query("product_lines_options")
-        ->select(["value", "options_id.slug"], "product_lines_options")
-        ->condition("product_lines_id", $line["id"])->all();
-      foreach ($options as $option) {
-        $line["options"][$option["slug"]] = $option["value"];
+      $options = $this->getLineOptions($line["id"]);
+      if ($options !== []) {
+        $line["options"] = $options;
       }
       $line["total"] = $line["total"] ?? $line["price"] * $line["qty"];
       $line["total_formatted"] = $this->price->format($line["total"]);
@@ -130,6 +128,37 @@ class ProductsRepository {
     }
     return $line;
   }
+  public function findLine($orderId, $lineId): array {
+    return $this->db->query("product_lines")
+      ->innerJoin("lines")->on("lines.id=product_lines.lines_id")
+      ->condition("product_lines.id", $lineId)
+      ->condition("lines.orders_id", $orderId)
+      ->select("product_lines.*")
+      ->one() ?: [];
+  }
+
+  public function getProductForLine(array $line): array {
+    $product = $this->getProductById($line["product"]);
+    $product["options"] = $this->getLineOptions($line["id"]);
+    return $product;
+  }
+
+  public function saveLinePricing($linesId, int $quantity, array $amounts): void {
+    $this->db->store("lines", [
+      "id" => $linesId,
+      "qty" => $quantity,
+      "price" => $amounts["price"] ?? "NULL",
+      "total" => $amounts["total"] ?? "NULL"
+    ]);
+  }
+
+  private function getLineOptions($lineId): array {
+    $options = $this->db->query("product_lines_options")
+      ->select(["value", "options_id.slug"], "product_lines_options")
+      ->condition("product_lines_id", $lineId)->all();
+    return array_column($options, "value", "slug");
+  }
+
   protected function getProductById($conditions) {
     if (empty($conditions)) {
       return [];
