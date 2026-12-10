@@ -1,9 +1,10 @@
 <?php
 namespace Starbug\Cart\Operation;
 
+use DomainException;
 use Starbug\Db\DatabaseInterface;
 use Starbug\Bundle\BundleInterface;
-use Starbug\Cart\Repository\ProductsRepository;
+use Starbug\Cart\Service\CartService;
 use Starbug\Db\Operation\Save;
 
 class AddProduct extends Save {
@@ -11,12 +12,17 @@ class AddProduct extends Save {
   protected $line;
   public function __construct(
     DatabaseInterface $db,
-    protected ProductsRepository $products
+    protected CartService $cartService
   ) {
     parent::__construct($db);
   }
   public function handle(array $data, BundleInterface $state): BundleInterface {
-    $this->line = $this->products->addProduct($data);
+    try {
+      $this->line = $this->cartService->addProduct($data);
+    } catch (DomainException $error) {
+      $this->line = [];
+      $this->db->error($error->getMessage(), "global", "products");
+    }
     return $this->getErrorState($state);
   }
   public function getLine() {

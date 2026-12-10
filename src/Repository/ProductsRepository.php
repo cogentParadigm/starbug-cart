@@ -1,13 +1,11 @@
 <?php
 namespace Starbug\Cart\Repository;
 
-use DomainException;
 use Starbug\Cart\Cart;
 use Starbug\Files\ImagesInterface;
 use Starbug\Db\DatabaseInterface;
 use Starbug\Db\Query\EntityInterface;
 use Starbug\Price\FormatterInterface;
-use Starbug\Products\Pricing\Calculator;
 
 class ProductsRepository {
   public function __construct(
@@ -15,8 +13,7 @@ class ProductsRepository {
     protected EntityInterface $entity,
     protected DatabaseInterface $db,
     protected FormatterInterface $price,
-    protected ImagesInterface $images,
-    protected Calculator $calculator
+    protected ImagesInterface $images
   ) {
   }
   public function getProducts($conditions = []) {
@@ -55,79 +52,33 @@ class ProductsRepository {
     }
     return $lines;
   }
-  public function addProduct($input) {
-    $product = $this->getProductById(array_merge(["deleted" => "0"], $input["id"]));
-    if (empty($product)) {
-      $this->db->error("The product was not found.", "global", "products");
-      return [];
-    }
-    $lines = $this->getProducts(["product" => $product["id"]]);
-    $this->cart->init();
-    $order = $this->cart->getOrder();
-    if (empty($input["qty"])) {
-      $input["qty"] = 1;
-    }
+  public function findOptionIds($typeId, array $slugs): array {
+    $definitions = $this->db->query("product_options")
+      ->select(["id", "slug"], "product_options")
+      ->condition("product_types_id", $typeId)
+      ->condition("slug", $slugs)->all();
+    return array_column($definitions, "id", "slug");
+  }
 
-    $options = $input["options"] ?? [];
-    $optionIds = [];
-    if ($options !== []) {
-      $definitions = $this->db->query("product_options")
-        ->select(["id", "slug"], "product_options")
-        ->condition("product_types_id", $product["type"])
-        ->condition("slug", array_keys($options))->all();
-      $optionIds = array_column($definitions, "id", "slug");
-      if (array_diff_key($options, $optionIds)) {
-        $this->db->error("Invalid product options.", "global", "products");
-        return [];
-      }
-    }
+  public function updateLineQuantity($lineId, $qty): void {
+    $this->entity->store("product_lines", ["id" => $lineId, "qty" => $qty]);
+  }
 
-    $product["options"] = $options;
-    try {
-      $amounts = $this->calculator->calculate($product, (int) $input["qty"]);
-    } catch (DomainException $error) {
-      $this->db->error($error->getMessage(), "global", "products");
-      return [];
-    }
-
-    foreach ($lines as $line) {
-      if ($amounts["price"] !== null && $line["price"] !== null && empty($line["options"]) && $options === []) {
-        $quantity = $line["qty"] + $input["qty"];
-        try {
-          $merged = $this->calculator->calculate($product, (int) $quantity);
-        } catch (DomainException $error) {
-          continue;
-        }
-        if ($merged["price"] === (int) $line["price"] && $merged["total"] === null) {
-          $this->entity->store("product_lines", ["id" => $line["id"], "qty" => $quantity]);
-          return $line;
-        }
-      }
-    }
-    $line = [
-      "orders_id" => $order["id"],
-      "type" => "product_lines",
-      "product" => $product["id"],
-      "description" => $product["name"],
-      "price" => $amounts["price"] ?? "NULL",
-      "total" => $amounts["total"] ?? "NULL",
-      "qty" => $input["qty"]
-    ];
+  public function insertLine(array $line, array $optionsById): array {
     $this->entity->store("product_lines", $line);
     $line['id'] = $this->db->getInsertId("product_lines");
-    if ($options !== []) {
-      foreach ($options as $slug => $value) {
-        $conditions = ["product_lines_id" => $line["id"], "options_id" => $optionIds[$slug]];
-        $exists = $this->db->query("product_lines_options")->conditions($conditions)->one();
-        if ($exists) {
-          $this->db->store("product_lines_options", ["id" => $exists["id"], "value" => $value]);
-        } else {
-          $this->db->store("product_lines_options", $conditions + ["value" => $value]);
-        }
+    foreach ($optionsById as $id => $value) {
+      $conditions = ["product_lines_id" => $line["id"], "options_id" => $id];
+      $exists = $this->db->query("product_lines_options")->conditions($conditions)->one();
+      if ($exists) {
+        $this->db->store("product_lines_options", ["id" => $exists["id"], "value" => $value]);
+      } else {
+        $this->db->store("product_lines_options", $conditions + ["value" => $value]);
       }
     }
     return $line;
   }
+
   public function findLine($orderId, $lineId): array {
     return $this->db->query("product_lines")
       ->innerJoin("lines")->on("lines.id=product_lines.lines_id")
@@ -138,7 +89,7 @@ class ProductsRepository {
   }
 
   public function getProductForLine(array $line): array {
-    $product = $this->getProductById($line["product"]);
+    $product = $this->findProduct($line["product"]);
     $product["options"] = $this->getLineOptions($line["id"]);
     return $product;
   }
@@ -163,7 +114,7 @@ class ProductsRepository {
     return array_column($options, "value", "slug");
   }
 
-  protected function getProductById($conditions) {
+  public function findProduct($conditions) {
     if (empty($conditions)) {
       return [];
     } elseif (!is_array($conditions)) {

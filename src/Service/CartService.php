@@ -16,6 +16,56 @@ class CartService {
   ) {
   }
 
+  public function addProduct(array $input): array {
+    $product = $this->products->findProduct(array_merge(["deleted" => "0"], $input["id"]));
+    if (empty($product)) {
+      throw new DomainException("The product was not found.");
+    }
+
+    $lines = $this->products->getProducts(["product" => $product["id"]]);
+    $this->cart->init();
+    $order = $this->cart->getOrder();
+    $quantity = empty($input["qty"]) ? 1 : $input["qty"];
+    $options = $input["options"] ?? [];
+    $optionsById = [];
+    if ($options !== []) {
+      $optionIds = $this->products->findOptionIds($product["type"], array_keys($options));
+      if (array_diff_key($options, $optionIds)) {
+        throw new DomainException("Invalid product options.");
+      }
+      foreach ($options as $slug => $value) {
+        $optionsById[$optionIds[$slug]] = $value;
+      }
+    }
+
+    $product["options"] = $options;
+    $amounts = $this->calculator->calculate($product, (int) $quantity);
+    foreach ($lines as $line) {
+      if ($amounts["price"] !== null && $line["price"] !== null && empty($line["options"]) && $options === []) {
+        $mergedQuantity = $line["qty"] + $quantity;
+        try {
+          $merged = $this->calculator->calculate($product, (int) $mergedQuantity);
+        } catch (DomainException $error) {
+          continue;
+        }
+        if ($merged["price"] === (int) $line["price"] && $merged["total"] === null) {
+          $this->products->updateLineQuantity($line["id"], $mergedQuantity);
+          return $line;
+        }
+      }
+    }
+
+    return $this->products->insertLine([
+      "orders_id" => $order["id"],
+      "type" => "product_lines",
+      "product" => $product["id"],
+      "description" => $product["name"],
+      "price" => $amounts["price"] ?? "NULL",
+      "total" => $amounts["total"] ?? "NULL",
+      "qty" => $quantity
+    ], $optionsById);
+  }
+
   public function updateQuantity($lineId, int $quantity): void {
     $orderId = $this->cart->get("id");
     $line = $this->products->findLine($orderId, $lineId);
