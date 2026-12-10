@@ -29,6 +29,17 @@ class CartService {
     $this->invalidateShippingAndTax($orderId);
   }
 
+  public function removeProduct($lineId): void {
+    $orderId = $this->cart->get("id");
+    $line = $this->products->findLine($orderId, $lineId);
+    if (!$line) {
+      throw new DomainException("Item not found in cart");
+    }
+
+    $this->products->deleteLine($line["lines_id"]);
+    $this->invalidateShippingAndTax($orderId);
+  }
+
   private function invalidateShippingAndTax($orderId): void {
     $this->orders->deleteLinesByType($orderId, ["shipping_lines", "tax_lines"]);
     $this->orders->setShippingAddress($orderId, null);

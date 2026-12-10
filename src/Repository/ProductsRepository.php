@@ -152,6 +152,10 @@ class ProductsRepository {
     ]);
   }
 
+  public function deleteLine($linesId): void {
+    $this->db->remove("lines", ["id" => $linesId]);
+  }
+
   private function getLineOptions($lineId): array {
     $options = $this->db->query("product_lines_options")
       ->select(["value", "options_id.slug"], "product_lines_options")
