@@ -110,6 +110,7 @@ class ProductsRepository {
       ->condition("product_lines.id", $lineId)
       ->condition("lines.orders_id", $orderId)
       ->select("product_lines.*")
+      ->select(["qty"], "lines")
       ->one() ?: [];
   }
 

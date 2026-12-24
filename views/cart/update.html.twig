@@ -1,0 +1,8 @@
+<h1>{{ title }}</h1>
+{% set state = request.getAttribute('state') %}
+{% if state %}
+  {% for error in state.get('global') %}
+    <p class="alert alert-danger">{{ error }}</p>
+  {% endfor %}
+{% endif %}
+<a class="btn btn-default" href="{{ helper('url').build('cart') }}">Back to cart</a>
