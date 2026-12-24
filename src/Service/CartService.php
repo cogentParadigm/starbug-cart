@@ -16,6 +16,23 @@ class CartService {
   ) {
   }
 
+  public function findItem(int $lineId): ?array {
+    $orderId = $this->cart->get("id");
+    $line = $orderId ? $this->products->findLine($orderId, $lineId) : [];
+    if (!$line) {
+      return null;
+    }
+
+    $product = $this->products->getProductForLine($line);
+    if (empty($product["id"])) {
+      return null;
+    }
+    $options = $product["options"];
+    unset($product["options"]);
+
+    return ["id" => (int) $line["id"], "qty" => (int) $line["qty"], "product" => $product, "options" => $options];
+  }
+
   public function addProduct(array $input): array {
     $product = $this->products->findProduct(array_merge(["deleted" => "0"], $input["id"]));
     if (empty($product)) {
