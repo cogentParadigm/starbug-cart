@@ -27,16 +27,7 @@ class CartService {
     $order = $this->cart->getOrder();
     $quantity = empty($input["qty"]) ? 1 : $input["qty"];
     $options = $input["options"] ?? [];
-    $optionsById = [];
-    if ($options !== []) {
-      $optionIds = $this->products->findOptionIds($product["type"], array_keys($options));
-      if (array_diff_key($options, $optionIds)) {
-        throw new DomainException("Invalid product options.");
-      }
-      foreach ($options as $slug => $value) {
-        $optionsById[$optionIds[$slug]] = $value;
-      }
-    }
+    $optionsById = $this->mapOptions($product, $options);
 
     $product["options"] = $options;
     $amounts = $this->calculator->calculate($product, (int) $quantity);
@@ -66,6 +57,31 @@ class CartService {
     ], $optionsById);
   }
 
+  public function updateProduct($lineId, int $quantity, array $options): void {
+    if ($quantity < 1) {
+      throw new DomainException("Invalid quantity.");
+    }
+    $orderId = $this->cart->get("id");
+    if (!$orderId) {
+      throw new DomainException("Item not found in cart");
+    }
+
+    $line = $this->products->findLine($orderId, $lineId);
+    if (!$line) {
+      throw new DomainException("Item not found in cart");
+    }
+    $product = $this->products->findProduct($line["product"]);
+    if (!$product) {
+      throw new DomainException("The product was not found.");
+    }
+
+    $optionsById = $this->mapOptions($product, $options);
+    $product["options"] = $options;
+    $amounts = $this->calculator->calculate($product, $quantity);
+    $this->products->saveLineConfiguration($line, $quantity, $optionsById, $amounts);
+    $this->invalidateShippingAndTax($orderId);
+  }
+
   public function updateQuantity($lineId, int $quantity): void {
     $orderId = $this->cart->get("id");
     $line = $this->products->findLine($orderId, $lineId);
@@ -88,6 +104,21 @@ class CartService {
 
     $this->products->deleteLine($line["lines_id"]);
     $this->invalidateShippingAndTax($orderId);
+  }
+
+  private function mapOptions(array $product, array $options): array {
+    if ($options === []) {
+      return [];
+    }
+    $optionIds = $this->products->findOptionIds($product["type"], array_keys($options));
+    if (array_diff_key($options, $optionIds)) {
+      throw new DomainException("Invalid product options.");
+    }
+    $mapped = [];
+    foreach ($options as $slug => $value) {
+      $mapped[$optionIds[$slug]] = $value;
+    }
+    return $mapped;
   }
 
   private function invalidateShippingAndTax($orderId): void {

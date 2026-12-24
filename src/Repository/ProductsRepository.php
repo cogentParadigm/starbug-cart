@@ -1,11 +1,13 @@
 <?php
 namespace Starbug\Cart\Repository;
 
+use DomainException;
 use Starbug\Cart\Cart;
 use Starbug\Files\ImagesInterface;
 use Starbug\Db\DatabaseInterface;
 use Starbug\Db\Query\EntityInterface;
 use Starbug\Price\FormatterInterface;
+use Throwable;
 
 class ProductsRepository {
   public function __construct(
@@ -77,6 +79,29 @@ class ProductsRepository {
       }
     }
     return $line;
+  }
+
+  public function saveLineConfiguration(array $line, int $quantity, array $optionsById, array $amounts): void {
+    $connection = method_exists($this->db, "getConnection") ? $this->db->getConnection() : $this->db;
+    $connection->beginTransaction();
+    try {
+      $this->db->remove("product_lines_options", ["product_lines_id" => $line["id"]]);
+      foreach ($optionsById as $optionId => $value) {
+        $this->db->store("product_lines_options", [
+          "product_lines_id" => $line["id"],
+          "options_id" => $optionId,
+          "value" => $value
+        ]);
+      }
+      $this->saveLinePricing($line["lines_id"], $quantity, $amounts);
+      if ($this->db->errors()) {
+        throw new DomainException("Could not save the cart item.");
+      }
+      $connection->commit();
+    } catch (Throwable $error) {
+      $connection->rollBack();
+      throw $error;
+    }
   }
 
   public function findLine($orderId, $lineId): array {
