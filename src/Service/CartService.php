@@ -6,40 +6,41 @@ use Starbug\Cart\Cart;
 use Starbug\Cart\Repository\CartRepository;
 use Starbug\Cart\Repository\ProductsRepository;
 use Starbug\Products\Pricing\Calculator;
+use Starbug\Products\Service\ProductsService;
 
 class CartService {
   public function __construct(
     protected Cart $cart,
-    protected ProductsRepository $products,
+    protected ProductsRepository $productLines,
     protected CartRepository $orders,
-    protected Calculator $calculator
+    protected Calculator $calculator,
+    protected ProductsService $products
   ) {
   }
 
   public function findItem(int $lineId): ?array {
     $orderId = $this->cart->get("id");
-    $line = $orderId ? $this->products->findLine($orderId, $lineId) : [];
+    $line = $orderId ? $this->productLines->findLine($orderId, $lineId) : [];
     if (!$line) {
       return null;
     }
 
-    $product = $this->products->getProductForLine($line);
-    if (empty($product["id"])) {
+    $product = $this->products->findOne(["id" => $line["product"]]);
+    if (!$product) {
       return null;
     }
-    $options = $product["options"];
-    unset($product["options"]);
+    $options = $this->productLines->getLineOptions($line["id"]);
 
     return ["id" => (int) $line["id"], "qty" => (int) $line["qty"], "product" => $product, "options" => $options];
   }
 
   public function addProduct(array $input): array {
-    $product = $this->products->findProduct(array_merge(["deleted" => "0"], $input["id"]));
+    $product = $this->products->findOne(array_merge(["deleted" => "0"], $input["id"]));
     if (empty($product)) {
       throw new DomainException("The product was not found.");
     }
 
-    $lines = $this->products->getProducts(["product" => $product["id"]]);
+    $lines = $this->productLines->getProducts(["product" => $product["id"]]);
     $this->cart->init();
     $order = $this->cart->getOrder();
     $quantity = empty($input["qty"]) ? 1 : $input["qty"];
@@ -57,13 +58,13 @@ class CartService {
           continue;
         }
         if ($merged["price"] === (int) $line["price"] && $merged["total"] === null) {
-          $this->products->updateLineQuantity($line["id"], $mergedQuantity);
+          $this->productLines->updateLineQuantity($line["id"], $mergedQuantity);
           return $line;
         }
       }
     }
 
-    return $this->products->insertLine([
+    return $this->productLines->insertLine([
       "orders_id" => $order["id"],
       "type" => "product_lines",
       "product" => $product["id"],
@@ -83,11 +84,11 @@ class CartService {
       throw new DomainException("Item not found in cart");
     }
 
-    $line = $this->products->findLine($orderId, $lineId);
+    $line = $this->productLines->findLine($orderId, $lineId);
     if (!$line) {
       throw new DomainException("Item not found in cart");
     }
-    $product = $this->products->findProduct($line["product"]);
+    $product = $this->products->findOne(["id" => $line["product"]]);
     if (!$product) {
       throw new DomainException("The product was not found.");
     }
@@ -95,31 +96,32 @@ class CartService {
     $optionsById = $this->mapOptions($product, $options);
     $product["options"] = $options;
     $amounts = $this->calculator->calculate($product, $quantity);
-    $this->products->saveLineConfiguration($line, $quantity, $optionsById, $amounts);
+    $this->productLines->saveLineConfiguration($line, $quantity, $optionsById, $amounts);
     $this->invalidateShippingAndTax($orderId);
   }
 
   public function updateQuantity($lineId, int $quantity): void {
     $orderId = $this->cart->get("id");
-    $line = $this->products->findLine($orderId, $lineId);
+    $line = $this->productLines->findLine($orderId, $lineId);
     if (!$line) {
       throw new DomainException("Item not found in cart");
     }
 
-    $product = $this->products->getProductForLine($line);
+    $product = $this->products->findOne(["id" => $line["product"]]);
+    $product["options"] = $this->productLines->getLineOptions($line["id"]);
     $amounts = $this->calculator->calculate($product, $quantity);
-    $this->products->saveLinePricing($line["lines_id"], $quantity, $amounts);
+    $this->productLines->saveLinePricing($line["lines_id"], $quantity, $amounts);
     $this->invalidateShippingAndTax($orderId);
   }
 
   public function removeProduct($lineId): void {
     $orderId = $this->cart->get("id");
-    $line = $this->products->findLine($orderId, $lineId);
+    $line = $this->productLines->findLine($orderId, $lineId);
     if (!$line) {
       throw new DomainException("Item not found in cart");
     }
 
-    $this->products->deleteLine($line["lines_id"]);
+    $this->productLines->deleteLine($line["lines_id"]);
     $this->invalidateShippingAndTax($orderId);
   }
 
@@ -127,7 +129,7 @@ class CartService {
     if ($options === []) {
       return [];
     }
-    $optionIds = $this->products->findOptionIds($product["type"], array_keys($options));
+    $optionIds = $this->productLines->findOptionIds($product["type"], array_keys($options));
     if (array_diff_key($options, $optionIds)) {
       throw new DomainException("Invalid product options.");
     }

@@ -114,12 +114,6 @@ class ProductsRepository {
       ->one() ?: [];
   }
 
-  public function getProductForLine(array $line): array {
-    $product = $this->findProduct($line["product"]);
-    $product["options"] = $this->getLineOptions($line["id"]);
-    return $product;
-  }
-
   public function saveLinePricing($linesId, int $quantity, array $amounts): void {
     $this->db->store("lines", [
       "id" => $linesId,
@@ -133,20 +127,10 @@ class ProductsRepository {
     $this->db->remove("lines", ["id" => $linesId]);
   }
 
-  private function getLineOptions($lineId): array {
+  public function getLineOptions($lineId): array {
     $options = $this->db->query("product_lines_options")
       ->select(["value", "options_id.slug"], "product_lines_options")
       ->condition("product_lines_id", $lineId)->all();
     return array_column($options, "value", "slug");
-  }
-
-  public function findProduct($conditions) {
-    if (empty($conditions)) {
-      return [];
-    } elseif (!is_array($conditions)) {
-      $conditions = ["id" => $conditions];
-    }
-    $query = $this->db->query('products')->conditions($conditions);
-    return $query->one();
   }
 }
