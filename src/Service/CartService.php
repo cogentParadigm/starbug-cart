@@ -4,7 +4,7 @@ namespace Starbug\Cart\Service;
 use DomainException;
 use Starbug\Cart\Cart;
 use Starbug\Cart\Repository\CartRepository;
-use Starbug\Cart\Repository\ProductsRepository;
+use Starbug\Cart\Repository\ProductLinesRepository;
 use Starbug\Files\ImagesInterface;
 use Starbug\Price\FormatterInterface;
 use Starbug\Products\Pricing\Calculator;
@@ -13,7 +13,7 @@ use Starbug\Products\Service\ProductsService;
 class CartService {
   public function __construct(
     protected Cart $cart,
-    protected ProductsRepository $productLines,
+    protected ProductLinesRepository $productLines,
     protected CartRepository $orders,
     protected Calculator $calculator,
     protected ProductsService $products,
@@ -24,7 +24,7 @@ class CartService {
 
   public function getItems(bool $withPhotos = false): array {
     $orderId = $this->cart->get("id");
-    $lines = $orderId ? $this->productLines->getLines($orderId) : [];
+    $lines = $orderId ? $this->productLines->findMany($orderId) : [];
     if ($lines === []) {
       return [];
     }
@@ -61,7 +61,7 @@ class CartService {
 
   public function findItem(int $lineId): ?array {
     $orderId = $this->cart->get("id");
-    $line = $orderId ? $this->productLines->findLine($orderId, $lineId) : [];
+    $line = $orderId ? $this->productLines->findOne($orderId, $lineId) : null;
     if (!$line) {
       return null;
     }
@@ -70,7 +70,7 @@ class CartService {
     if (!$product) {
       return null;
     }
-    $options = $this->productLines->getLineOptions($line["id"]);
+    $options = $this->productLines->getOptions($line["id"]);
 
     return ["id" => (int) $line["id"], "qty" => (int) $line["qty"], "product" => $product, "options" => $options];
   }
@@ -82,7 +82,7 @@ class CartService {
     }
 
     $orderId = $this->cart->get("id");
-    $lines = $orderId ? $this->productLines->getLines($orderId, ["product" => $product["id"]]) : [];
+    $lines = $orderId ? $this->productLines->findMany($orderId, ["product" => $product["id"]]) : [];
     $this->cart->init();
     $order = $this->cart->getOrder();
     $quantity = empty($input["qty"]) ? 1 : $input["qty"];
@@ -126,7 +126,7 @@ class CartService {
       throw new DomainException("Item not found in cart");
     }
 
-    $line = $this->productLines->findLine($orderId, $lineId);
+    $line = $this->productLines->findOne($orderId, $lineId);
     if (!$line) {
       throw new DomainException("Item not found in cart");
     }
@@ -144,13 +144,13 @@ class CartService {
 
   public function updateQuantity($lineId, int $quantity): void {
     $orderId = $this->cart->get("id");
-    $line = $this->productLines->findLine($orderId, $lineId);
+    $line = $this->productLines->findOne($orderId, $lineId);
     if (!$line) {
       throw new DomainException("Item not found in cart");
     }
 
     $product = $this->products->findOne(["id" => $line["product"]]);
-    $product["options"] = $this->productLines->getLineOptions($line["id"]);
+    $product["options"] = $this->productLines->getOptions($line["id"]);
     $amounts = $this->calculator->calculate($product, $quantity);
     $this->productLines->saveLinePricing($line["lines_id"], $quantity, $amounts);
     $this->invalidateShippingAndTax($orderId);
@@ -158,7 +158,7 @@ class CartService {
 
   public function removeProduct($lineId): void {
     $orderId = $this->cart->get("id");
-    $line = $this->productLines->findLine($orderId, $lineId);
+    $line = $this->productLines->findOne($orderId, $lineId);
     if (!$line) {
       throw new DomainException("Item not found in cart");
     }

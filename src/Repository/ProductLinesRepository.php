@@ -6,23 +6,23 @@ use Starbug\Db\DatabaseInterface;
 use Starbug\Db\Query\EntityInterface;
 use Throwable;
 
-class ProductsRepository {
+class ProductLinesRepository {
   public function __construct(
     protected EntityInterface $entity,
     protected DatabaseInterface $db
   ) {
   }
 
-  public function getLines($orderId, array $conditions = []): array {
+  public function findMany($orderId, array $criteria = []): array {
     $lines = $this->db->query("product_lines")
       ->innerJoin("lines")->on("lines.id=product_lines.lines_id")
       ->condition("lines.orders_id", $orderId)
       ->select("lines.*")
       ->select("product_lines.*")
-      ->conditions($conditions)
+      ->conditions($criteria)
       ->all();
     foreach ($lines as &$line) {
-      $options = $this->getLineOptions($line["id"]);
+      $options = $this->getOptions($line["id"]);
       if ($options !== []) {
         $line["options"] = $options;
       }
@@ -80,14 +80,14 @@ class ProductsRepository {
     }
   }
 
-  public function findLine($orderId, $lineId): array {
+  public function findOne($orderId, $lineId): ?array {
     return $this->db->query("product_lines")
       ->innerJoin("lines")->on("lines.id=product_lines.lines_id")
       ->condition("product_lines.id", $lineId)
       ->condition("lines.orders_id", $orderId)
       ->select("product_lines.*")
       ->select(["qty"], "lines")
-      ->one() ?: [];
+      ->one() ?: null;
   }
 
   public function saveLinePricing($linesId, int $quantity, array $amounts): void {
@@ -103,7 +103,7 @@ class ProductsRepository {
     $this->db->remove("lines", ["id" => $linesId]);
   }
 
-  public function getLineOptions($lineId): array {
+  public function getOptions($lineId): array {
     $options = $this->db->query("product_lines_options")
       ->select(["value", "options_id.slug"], "product_lines_options")
       ->condition("product_lines_id", $lineId)->all();
