@@ -5,6 +5,8 @@ use DomainException;
 use Starbug\Cart\Cart;
 use Starbug\Cart\Repository\CartRepository;
 use Starbug\Cart\Repository\ProductsRepository;
+use Starbug\Files\ImagesInterface;
+use Starbug\Price\FormatterInterface;
 use Starbug\Products\Pricing\Calculator;
 use Starbug\Products\Service\ProductsService;
 
@@ -14,8 +16,47 @@ class CartService {
     protected ProductsRepository $productLines,
     protected CartRepository $orders,
     protected Calculator $calculator,
-    protected ProductsService $products
+    protected ProductsService $products,
+    protected FormatterInterface $price,
+    protected ImagesInterface $images
   ) {
+  }
+
+  public function getItems(bool $withPhotos = false): array {
+    $orderId = $this->cart->get("id");
+    $lines = $orderId ? $this->productLines->getLines($orderId) : [];
+    if ($lines === []) {
+      return [];
+    }
+
+    $ids = array_values(array_unique(array_column($lines, "product")));
+    $products = $this->products->findMany(["id" => $ids], $withPhotos ? ["include" => ["photos"]] : []);
+    $fields = array_flip(["sku", "width", "length", "height", "weight"]);
+    $details = [];
+    foreach ($products as $product) {
+      $data = array_intersect_key($product, $fields);
+      if ($withPhotos) {
+        $data["photos"] = [];
+        foreach ($product["photos"] as $photo) {
+          $path = $photo["location"]."://".$photo["id"]."_".$photo["filename"];
+          $data["photos"][] = (string) $this->images->thumb($path, ["w" => 200, "h" => 200]);
+        }
+      }
+      $details[$product["id"]] = $data;
+    }
+
+    $items = [];
+    foreach ($lines as $line) {
+      if (!isset($details[$line["product"]])) {
+        continue;
+      }
+      $line = array_replace($line, $details[$line["product"]]);
+      $line["total"] = $line["total"] ?? $line["price"] * $line["qty"];
+      $line["total_formatted"] = $this->price->format($line["total"]);
+      $line["price_formatted"] = $line["price"] === null ? null : $this->price->format($line["price"]);
+      $items[] = $line;
+    }
+    return $items;
   }
 
   public function findItem(int $lineId): ?array {
@@ -40,7 +81,8 @@ class CartService {
       throw new DomainException("The product was not found.");
     }
 
-    $lines = $this->productLines->getProducts(["product" => $product["id"]]);
+    $orderId = $this->cart->get("id");
+    $lines = $orderId ? $this->productLines->getLines($orderId, ["product" => $product["id"]]) : [];
     $this->cart->init();
     $order = $this->cart->getOrder();
     $quantity = empty($input["qty"]) ? 1 : $input["qty"];

@@ -2,58 +2,34 @@
 namespace Starbug\Cart\Repository;
 
 use DomainException;
-use Starbug\Cart\Cart;
-use Starbug\Files\ImagesInterface;
 use Starbug\Db\DatabaseInterface;
 use Starbug\Db\Query\EntityInterface;
-use Starbug\Price\FormatterInterface;
 use Throwable;
 
 class ProductsRepository {
   public function __construct(
-    protected Cart $cart,
     protected EntityInterface $entity,
-    protected DatabaseInterface $db,
-    protected FormatterInterface $price,
-    protected ImagesInterface $images
+    protected DatabaseInterface $db
   ) {
   }
-  public function getProducts($conditions = []) {
-    $order = $this->cart->getOrder();
-    if (empty($order)) {
-      return [];
-    }
+
+  public function getLines($orderId, array $conditions = []): array {
     $lines = $this->db->query("product_lines")
       ->innerJoin("lines")->on("lines.id=product_lines.lines_id")
-      ->condition("lines.orders_id", $order["id"])
+      ->condition("lines.orders_id", $orderId)
       ->select("lines.*")
-      ->select("product_lines.*");
-    $lines->innerJoin("products")->on("products.id=product_lines.product");
-    $lines->select(["sku", "width", "length", "height", "weight"], "products");
-    if (!empty($conditions)) {
-      $lines->conditions($conditions);
-    }
-    $photos = $lines->query("products_photos")
-      ->innerJoin("files")->on("files.id=products_photos.photos_id")
-      ->where("products_id=product_lines.product")
-      ->select("GROUP_CONCAT(CONCAT(files.location, '://', files.id,'_',files.filename))");
-    $lines->addSelection($photos->getQuery(), "photos");
-    $lines = $lines->all();
+      ->select("product_lines.*")
+      ->conditions($conditions)
+      ->all();
     foreach ($lines as &$line) {
       $options = $this->getLineOptions($line["id"]);
       if ($options !== []) {
         $line["options"] = $options;
       }
-      $line["total"] = $line["total"] ?? $line["price"] * $line["qty"];
-      $line["total_formatted"] = $this->price->format($line["total"]);
-      $line["price_formatted"] = $line["price"] === null ? null : $this->price->format($line["price"]);
-      $line["photos"] = empty($line["photos"]) ? [] : explode(",", $line["photos"]);
-      foreach ($line["photos"] as $idx => $photo) {
-        $line["photos"][$idx] = (string) $this->images->thumb($photo, ["w" => 200, "h" => 200]);
-      }
     }
     return $lines;
   }
+
   public function findOptionIds($typeId, array $slugs): array {
     $definitions = $this->db->query("product_options")
       ->select(["id", "slug"], "product_options")

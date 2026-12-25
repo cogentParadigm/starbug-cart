@@ -5,16 +5,16 @@ use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Starbug\Cart\Cart;
-use Starbug\Cart\Repository\ProductsRepository;
 use Starbug\Cart\Repository\ShipmentsRepository;
 use Starbug\Cart\Repository\TaxesRepository;
+use Starbug\Cart\Service\CartService;
 use Starbug\Price\FormatterInterface;
 use Starbug\Routing\Controller;
 use Starbug\Settings\SettingsInterface;
 
 class ProductLinesCartApiController extends Controller {
   public function __construct(
-    protected ProductsRepository $productLines,
+    protected CartService $cartService,
     protected ShipmentsRepository $shippingLines,
     protected TaxesRepository $taxLines,
     protected ResponseFactoryInterface $response,
@@ -25,7 +25,7 @@ class ProductLinesCartApiController extends Controller {
   }
   public function __invoke(): ResponseInterface {
     $order = $this->cart->getOrder();
-    $products = $this->productLines->getProducts();
+    $products = $this->cartService->getItems(withPhotos: true);
     $shipments = $this->shippingLines->getShipments();
     $taxes = $this->taxLines->getTaxes();
     $count = count($products);
