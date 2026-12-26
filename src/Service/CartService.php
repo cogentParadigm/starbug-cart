@@ -5,6 +5,8 @@ use DomainException;
 use Starbug\Cart\Cart;
 use Starbug\Cart\Repository\CartRepository;
 use Starbug\Cart\Repository\ProductLinesRepository;
+use Starbug\Cart\Repository\ShippingLinesRepository;
+use Starbug\Cart\Repository\TaxLinesRepository;
 use Starbug\Files\ImagesInterface;
 use Starbug\Price\FormatterInterface;
 use Starbug\Products\Pricing\Calculator;
@@ -18,7 +20,9 @@ class CartService {
     protected Calculator $calculator,
     protected ProductsService $products,
     protected FormatterInterface $price,
-    protected ImagesInterface $images
+    protected ImagesInterface $images,
+    protected ShippingLinesRepository $shippingLines,
+    protected TaxLinesRepository $taxLines
   ) {
   }
 
@@ -52,9 +56,7 @@ class CartService {
       }
       $line = array_replace($line, $details[$line["product"]]);
       $line["total"] = $line["total"] ?? $line["price"] * $line["qty"];
-      $line["total_formatted"] = $this->price->format($line["total"]);
-      $line["price_formatted"] = $line["price"] === null ? null : $this->price->format($line["price"]);
-      $items[] = $line;
+      $items[] = $this->formatLine($line);
     }
     return $items;
   }
@@ -165,6 +167,64 @@ class CartService {
 
     $this->productLines->delete($line["lines_id"]);
     $this->invalidateShippingAndTax($orderId);
+  }
+
+  public function getShipments(): array {
+    $orderId = $this->cart->get("id");
+    return $orderId ? array_map([$this, "formatCharge"], $this->shippingLines->findMany($orderId)) : [];
+  }
+
+  public function getTaxes(): array {
+    $orderId = $this->cart->get("id");
+    return $orderId ? array_map([$this, "formatCharge"], $this->taxLines->findMany($orderId)) : [];
+  }
+
+  public function saveShipment(array $method, bool $replace = true): array {
+    $this->cart->init();
+    $orderId = $this->cart->get("id");
+    $lines = $replace ? $this->shippingLines->findMany($orderId) : [];
+    $line = [
+      "orders_id" => $orderId,
+      "type" => "shipping_lines",
+      "method" => $method["id"],
+      "description" => $method["name"],
+      "price" => (string) $method["price"],
+      "taxable" => $method["taxable"] ?? "0",
+      "qty" => 1
+    ];
+    if ($lines) {
+      $line["id"] = $lines[0]["id"];
+    }
+    return $this->shippingLines->save($line);
+  }
+
+  public function saveTax(array $tax): array {
+    $this->cart->init();
+    $orderId = $this->cart->get("id");
+    $lines = $this->taxLines->findMany($orderId);
+    $line = [
+      "orders_id" => $orderId,
+      "type" => "tax_lines",
+      "description" => $tax["description"] ?? "Sales Tax",
+      "price" => $tax["price"],
+      "taxable" => "0",
+      "qty" => 1
+    ] + $tax;
+    if ($lines) {
+      $line["id"] = $lines[0]["id"];
+    }
+    return $this->taxLines->save($line);
+  }
+
+  private function formatCharge(array $line): array {
+    $line["total"] = $line["price"] * $line["qty"];
+    return $this->formatLine($line);
+  }
+
+  private function formatLine(array $line): array {
+    $line["total_formatted"] = $this->price->format($line["total"]);
+    $line["price_formatted"] = $line["price"] === null ? null : $this->price->format($line["price"]);
+    return $line;
   }
 
   private function mapOptions(array $product, array $options): array {

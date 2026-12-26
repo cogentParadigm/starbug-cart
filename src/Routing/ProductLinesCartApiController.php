@@ -5,8 +5,6 @@ use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Starbug\Cart\Cart;
-use Starbug\Cart\Repository\ShipmentsRepository;
-use Starbug\Cart\Repository\TaxesRepository;
 use Starbug\Cart\Service\CartService;
 use Starbug\Price\FormatterInterface;
 use Starbug\Routing\Controller;
@@ -15,8 +13,6 @@ use Starbug\Settings\SettingsInterface;
 class ProductLinesCartApiController extends Controller {
   public function __construct(
     protected CartService $cartService,
-    protected ShipmentsRepository $shippingLines,
-    protected TaxesRepository $taxLines,
     protected ResponseFactoryInterface $response,
     protected FormatterInterface $price,
     protected Cart $cart,
@@ -26,8 +22,8 @@ class ProductLinesCartApiController extends Controller {
   public function __invoke(): ResponseInterface {
     $order = $this->cart->getOrder();
     $products = $this->cartService->getItems(withPhotos: true);
-    $shipments = $this->shippingLines->getShipments();
-    $taxes = $this->taxLines->getTaxes();
+    $shipments = $this->cartService->getShipments();
+    $taxes = $this->cartService->getTaxes();
     $count = count($products);
     $total = $subtotal = array_sum(array_column($products, "total"));
     $shipping = "tbd";
