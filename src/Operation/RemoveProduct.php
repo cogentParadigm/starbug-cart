@@ -18,7 +18,7 @@ class RemoveProduct extends Save {
   }
   public function handle(array $data, BundleInterface $state): BundleInterface {
     try {
-      $this->cartService->removeProduct($data["id"]);
+      $this->cartService->removeItem($data["id"]);
     } catch (DomainException $error) {
       $this->db->error($error->getMessage(), "global", "product_lines");
     }

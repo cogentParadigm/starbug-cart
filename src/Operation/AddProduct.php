@@ -18,7 +18,7 @@ class AddProduct extends Save {
   }
   public function handle(array $data, BundleInterface $state): BundleInterface {
     try {
-      $this->line = $this->cartService->addProduct($data);
+      $this->line = $this->cartService->addItem($data);
     } catch (DomainException $error) {
       $this->line = [];
       $this->db->error($error->getMessage(), "global", "products");

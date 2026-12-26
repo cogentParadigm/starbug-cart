@@ -26,7 +26,7 @@ class UpdateProduct extends Operation {
       if (!is_array($options) || array_filter($options, static fn ($value) => !is_string($value))) {
         throw new DomainException("Invalid product options.");
       }
-      $this->cart->updateProduct($this->lineId, $quantity, $options);
+      $this->cart->updateItem($this->lineId, $quantity, $options);
     } catch (DomainException $error) {
       $state->set("global", "cart", $error->getMessage());
     }

@@ -22,7 +22,7 @@ class UpdateQty extends Save {
       return $this->getErrorState($state);
     }
     try {
-      $this->cartService->updateQuantity($data["id"], (int) $data["qty"]);
+      $this->cartService->updateItemQuantity($data["id"], (int) $data["qty"]);
     } catch (DomainException $error) {
       $this->db->error($error->getMessage(), "global", "product_lines");
     }

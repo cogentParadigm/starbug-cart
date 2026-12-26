@@ -30,11 +30,11 @@ class ProductLinesRepository {
     return $lines;
   }
 
-  public function updateLineQuantity($lineId, $qty): void {
+  public function updateQuantity($lineId, $qty): void {
     $this->entity->store("product_lines", ["id" => $lineId, "qty" => $qty]);
   }
 
-  public function insertLine(array $line, array $optionsById): array {
+  public function insert(array $line, array $optionsById): array {
     $this->entity->store("product_lines", $line);
     $line['id'] = $this->db->getInsertId("product_lines");
     foreach ($optionsById as $id => $value) {
@@ -49,7 +49,7 @@ class ProductLinesRepository {
     return $line;
   }
 
-  public function saveLineConfiguration(array $line, int $quantity, array $optionsById, array $amounts): void {
+  public function saveConfiguration(array $line, int $quantity, array $optionsById, array $amounts): void {
     $connection = method_exists($this->db, "getConnection") ? $this->db->getConnection() : $this->db;
     $connection->beginTransaction();
     try {
@@ -61,7 +61,7 @@ class ProductLinesRepository {
           "value" => $value
         ]);
       }
-      $this->saveLinePricing($line["lines_id"], $quantity, $amounts);
+      $this->savePricing($line["lines_id"], $quantity, $amounts);
       if ($this->db->errors()) {
         throw new DomainException("Could not save the cart item.");
       }
@@ -82,7 +82,7 @@ class ProductLinesRepository {
       ->one() ?: null;
   }
 
-  public function saveLinePricing($linesId, int $quantity, array $amounts): void {
+  public function savePricing($linesId, int $quantity, array $amounts): void {
     $this->db->store("lines", [
       "id" => $linesId,
       "qty" => $quantity,
@@ -91,7 +91,7 @@ class ProductLinesRepository {
     ]);
   }
 
-  public function deleteLine($linesId): void {
+  public function delete($linesId): void {
     $this->db->remove("lines", ["id" => $linesId]);
   }
 
