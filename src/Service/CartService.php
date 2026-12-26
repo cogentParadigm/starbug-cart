@@ -70,7 +70,7 @@ class CartService {
     if (!$product) {
       return null;
     }
-    $options = $this->productLines->getOptions($line["id"]);
+    $options = $this->productLines->findOptions($line["id"]);
 
     return ["id" => (int) $line["id"], "qty" => (int) $line["qty"], "product" => $product, "options" => $options];
   }
@@ -150,7 +150,7 @@ class CartService {
     }
 
     $product = $this->products->findOne(["id" => $line["product"]]);
-    $product["options"] = $this->productLines->getOptions($line["id"]);
+    $product["options"] = $this->productLines->findOptions($line["id"]);
     $amounts = $this->calculator->calculate($product, $quantity);
     $this->productLines->saveLinePricing($line["lines_id"], $quantity, $amounts);
     $this->invalidateShippingAndTax($orderId);
@@ -171,7 +171,11 @@ class CartService {
     if ($options === []) {
       return [];
     }
-    $optionIds = $this->productLines->findOptionIds($product["type"], array_keys($options));
+    $definitions = $this->products->findOptions([
+      "product_types_id" => $product["type"],
+      "slug" => array_keys($options)
+    ]);
+    $optionIds = array_column($definitions, "id", "slug");
     if (array_diff_key($options, $optionIds)) {
       throw new DomainException("Invalid product options.");
     }

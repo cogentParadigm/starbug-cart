@@ -22,20 +22,12 @@ class ProductLinesRepository {
       ->conditions($criteria)
       ->all();
     foreach ($lines as &$line) {
-      $options = $this->getOptions($line["id"]);
+      $options = $this->findOptions($line["id"]);
       if ($options !== []) {
         $line["options"] = $options;
       }
     }
     return $lines;
-  }
-
-  public function findOptionIds($typeId, array $slugs): array {
-    $definitions = $this->db->query("product_options")
-      ->select(["id", "slug"], "product_options")
-      ->condition("product_types_id", $typeId)
-      ->condition("slug", $slugs)->all();
-    return array_column($definitions, "id", "slug");
   }
 
   public function updateLineQuantity($lineId, $qty): void {
@@ -103,7 +95,7 @@ class ProductLinesRepository {
     $this->db->remove("lines", ["id" => $linesId]);
   }
 
-  public function getOptions($lineId): array {
+  public function findOptions($lineId): array {
     $options = $this->db->query("product_lines_options")
       ->select(["value", "options_id.slug"], "product_lines_options")
       ->condition("product_lines_id", $lineId)->all();
