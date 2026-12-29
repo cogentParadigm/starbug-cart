@@ -171,12 +171,12 @@ class CartService {
 
   public function getShipments(): array {
     $orderId = $this->cart->get("id");
-    return $orderId ? array_map([$this, "formatCharge"], $this->shippingLines->findMany($orderId)) : [];
+    return $orderId ? array_map(fn (array $line) => $this->formatCharge($line), $this->shippingLines->findMany($orderId)) : [];
   }
 
   public function getTaxes(): array {
     $orderId = $this->cart->get("id");
-    return $orderId ? array_map([$this, "formatCharge"], $this->taxLines->findMany($orderId)) : [];
+    return $orderId ? array_map(fn (array $line) => $this->formatCharge($line), $this->taxLines->findMany($orderId)) : [];
   }
 
   public function saveShipment(array $method, bool $replace = true): array {
